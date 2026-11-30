@@ -18,7 +18,7 @@ const generateAccessAndRefreshTokens = async(userId) =>{
 
 
     } catch (error) {
-        throw new ApiError(500, "Something went wrong while generating referesh and access token")
+        throw new ApiError(500, "Something went wrong while generating refresh and access token")
     }
 }
 
@@ -198,6 +198,11 @@ const loginUser = asyncHandler(async (req, res) =>{
 
    })
 
+   const refreshAccessToken=asyncHandler(async(req,res)=>{
+
+    
+
+   })
 export { 
    registerUser,
    loginUser,
