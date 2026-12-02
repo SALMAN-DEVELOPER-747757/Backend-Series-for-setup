@@ -26,7 +26,6 @@ router.route("/register").post(
     ]),
     registerUser
 );
-
 // Login
 router.route("/login").post(loginUser);
 
