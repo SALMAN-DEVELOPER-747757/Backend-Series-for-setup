@@ -1,26 +1,30 @@
-import mongoose, {Schema} from "mongoose";
+import { Router } from 'express';
+import {
+    addVideoToPlaylist,
+    createPlaylist,
+    deletePlaylist,
+    getPlaylistById,
+    getUserPlaylists,
+    removeVideoFromPlaylist,
+    updatePlaylist,
+} from "../controllers/playlist.controller.js"
+import {verifyJWT} from "../middlewares/auth.middleware.js"
 
-const playlistSchema = new Schema({
-    name: {
-        type: String,
-        required: true
-    },
-    description: {
-        type: String,
-        required: true
-    },
-    videos: [
-        {
-            type: Schema.Types.ObjectId,
-            ref: "Video"
-        }
-    ],
-    owner: {
-        type: Schema.Types.ObjectId,
-        ref: "User"
-    },
-}, {timestamps: true})
+const router = Router();
 
+router.use(verifyJWT); // Apply verifyJWT middleware to all routes in this file
 
+router.route("/").post(createPlaylist)
 
-export const Playlist = mongoose.model("Playlist", playlistSchema)
+router
+    .route("/:playlistId")
+    .get(getPlaylistById)
+    .patch(updatePlaylist)
+    .delete(deletePlaylist);
+
+router.route("/add/:videoId/:playlistId").patch(addVideoToPlaylist);
+router.route("/remove/:videoId/:playlistId").patch(removeVideoFromPlaylist);
+
+router.route("/user/:userId").get(getUserPlaylists);
+
+export default router

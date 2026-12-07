@@ -1,47 +1,42 @@
-import mongoose, {Schema} from "mongoose";
-import mongooseAggregatePaginate from "mongoose-aggregate-paginate-v2";
+import { Router } from 'express';
+import {
+    deleteVideo,
+    getAllVideos,
+    getVideoById,
+    publishAVideo,
+    togglePublishStatus,
+    updateVideo,
+} from "../controllers/video.controller.js"
+import {verifyJWT} from "../middlewares/auth.middleware.js"
+import {upload} from "../middlewares/multer.middleware.js"
 
-const videoSchema = new Schema(
-    {
-        videoFile: {
-            type: String, //cloudinary url
-            required: true
-        },
-        thumbnail: {
-            type: String, //cloudinary url
-            required: true
-        },
-        title: {
-            type: String, 
-            required: true
-        },
-        description: {
-            type: String, 
-            required: true
-        },
-        duration: {
-            type: Number, 
-            required: true
-        },
-        views: {
-            type: Number,
-            default: 0
-        },
-        isPublished: {
-            type: Boolean,
-            default: true
-        },
-        owner: {
-            type: Schema.Types.ObjectId,
-            ref: "User"
-        }
+const router = Router();
+router.use(verifyJWT); // Apply verifyJWT middleware to all routes in this file
 
-    }, 
-    {
-        timestamps: true
-    }
-)
+router
+    .route("/")
+    .get(getAllVideos)
+    .post(
+        upload.fields([
+            {
+                name: "videoFile",
+                maxCount: 1,
+            },
+            {
+                name: "thumbnail",
+                maxCount: 1,
+            },
+            
+        ]),
+        publishAVideo
+    );
 
-videoSchema.plugin(mongooseAggregatePaginate)
+router
+    .route("/:videoId")
+    .get(getVideoById)
+    .delete(deleteVideo)
+    .patch(upload.single("thumbnail"), updateVideo);
 
-export const Video = mongoose.model("Video", videoSchema)
+router.route("/toggle/publish/:videoId").patch(togglePublishStatus);
+
+export default router
