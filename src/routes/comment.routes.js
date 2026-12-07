@@ -1,17 +1,28 @@
-import { Router } from 'express';
+
+import { Router } from "express";
+
 import {
-    addComment,
-    deleteComment,
     getVideoComments,
+    addComment,
     updateComment,
-} from "../controllers/comment.controller.js"
-import {verifyJWT} from "../middlewares/auth.middleware.js"
+    deleteComment
+} from "../controllers/comment.controllers.js";
+
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
-router.use(verifyJWT); // Apply verifyJWT middleware to all routes in this file
+// Get comments for a video
+router.route("/:videoId")
+    .get(getVideoComments)
+    .post(verifyJWT, addComment);
 
-router.route("/:videoId").get(getVideoComments).post(addComment);
-router.route("/c/:commentId").delete(deleteComment).patch(updateComment);
+// Update comment
+router.route("/c/:commentId")
+    .patch(verifyJWT, updateComment);
 
-export default router
+// Delete comment
+router.route("/c/:commentId")
+    .delete(verifyJWT, deleteComment);
+
+export default router;

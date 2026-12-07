@@ -1,18 +1,34 @@
-import { Router } from 'express';
+
+import { Router } from "express";
+
 import {
-    getLikedVideos,
-    toggleCommentLike,
     toggleVideoLike,
+    toggleCommentLike,
     toggleTweetLike,
-} from "../controllers/like.controller.js"
-import {verifyJWT} from "../middlewares/auth.middleware.js"
+    getLikedVideos
+} from "../controllers/like.controllers.js";
+
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = Router();
-router.use(verifyJWT); // Apply verifyJWT middleware to all routes in this file
 
-router.route("/toggle/v/:videoId").post(toggleVideoLike);
-router.route("/toggle/c/:commentId").post(toggleCommentLike);
-router.route("/toggle/t/:tweetId").post(toggleTweetLike);
-router.route("/videos").get(getLikedVideos);
+// All like routes require authentication
+router.use(verifyJWT);
 
-export default router
+// Toggle video like
+router.route("/toggle/v/:videoId")
+    .post(toggleVideoLike);
+
+// Toggle comment like
+router.route("/toggle/c/:commentId")
+    .post(toggleCommentLike);
+
+// Toggle tweet like
+router.route("/toggle/t/:tweetId")
+    .post(toggleTweetLike);
+
+// Get liked videos
+router.route("/videos")
+    .get(getLikedVideos);
+
+export default router;

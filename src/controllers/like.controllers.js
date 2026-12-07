@@ -2,16 +2,16 @@
 import mongoose, { isValidObjectId } from "mongoose";
 
 import { Like } from "../models/like.model.js";
-import { Video } from "../models/video.models.js";
+import { Video } from "../models/video.model.js";
 import { Comment } from "../models/comment.model.js";
 import { Tweet } from "../models/tweet.model.js";
 
 import { ApiError } from "../utils/ApiError.js";
-import { ApiResponse } from "../utils/Api.Response.js";
+import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 
-// 1. Toggle Video Like
+// 1. Toggle Like On Video
 const toggleVideoLike = asyncHandler(async (req, res) => {
     const { videoId } = req.params;
     const userId = req.user._id;
@@ -38,7 +38,7 @@ const toggleVideoLike = asyncHandler(async (req, res) => {
             new ApiResponse(
                 200,
                 { isLiked: false },
-                "Video unliked successfully"
+                "Video like removed successfully"
             )
         );
     }
@@ -58,7 +58,7 @@ const toggleVideoLike = asyncHandler(async (req, res) => {
 });
 
 
-// 2. Toggle Comment Like
+// 2. Toggle Like On Comment
 const toggleCommentLike = asyncHandler(async (req, res) => {
     const { commentId } = req.params;
     const userId = req.user._id;
@@ -85,7 +85,7 @@ const toggleCommentLike = asyncHandler(async (req, res) => {
             new ApiResponse(
                 200,
                 { isLiked: false },
-                "Comment unliked successfully"
+                "Comment like removed successfully"
             )
         );
     }
@@ -105,7 +105,7 @@ const toggleCommentLike = asyncHandler(async (req, res) => {
 });
 
 
-// 3. Toggle Tweet Like
+// 3. Toggle Like On Tweet
 const toggleTweetLike = asyncHandler(async (req, res) => {
     const { tweetId } = req.params;
     const userId = req.user._id;
@@ -132,7 +132,7 @@ const toggleTweetLike = asyncHandler(async (req, res) => {
             new ApiResponse(
                 200,
                 { isLiked: false },
-                "Tweet unliked successfully"
+                "Tweet like removed successfully"
             )
         );
     }
@@ -152,7 +152,7 @@ const toggleTweetLike = asyncHandler(async (req, res) => {
 });
 
 
-// 4. Get All Videos Liked By Current User
+// 4. Get All Liked Videos
 const getLikedVideos = asyncHandler(async (req, res) => {
     const userId = req.user._id;
 
@@ -161,6 +161,7 @@ const getLikedVideos = asyncHandler(async (req, res) => {
         limit = 10
     } = req.query;
 
+    // Validate pagination
     const pageNumber = Number(page);
     const limitNumber = Number(limit);
 
@@ -174,18 +175,12 @@ const getLikedVideos = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid pagination values");
     }
 
-    const matchStage = {
-        likedBy: new mongoose.Types.ObjectId(userId),
-        video: { $ne: null }
-    };
-
-    const likedVideos = await Like.aggregate([
+    // Get liked videos with pagination
+    const result = await Like.aggregate([
         {
-            $match: matchStage
-        },
-        {
-            $sort: {
-                createdAt: -1
+            $match: {
+                likedBy: new mongoose.Types.ObjectId(userId),
+                video: { $ne: null }
             }
         },
         {
@@ -209,74 +204,66 @@ const getLikedVideos = asyncHandler(async (req, res) => {
                 from: "users",
                 localField: "video.owner",
                 foreignField: "_id",
-                as: "video.owner"
+                as: "owner"
             }
         },
         {
-            $unwind: "$video.owner"
+            $unwind: "$owner"
         },
         {
-            $project: {
-                _id: "$video._id",
-                title: "$video.title",
-                description: "$video.description",
-                videoFile: "$video.videoFile",
-                thumbnail: "$video.thumbnail",
-                duration: "$video.duration",
-                views: "$video.views",
-                createdAt: "$video.createdAt",
-                owner: {
-                    _id: "$video.owner._id",
-                    username: "$video.owner.username",
-                    fullName: "$video.owner.fullName",
-                    avatar: "$video.owner.avatar"
-                },
-                likedAt: "$createdAt"
+            $sort: {
+                createdAt: -1
             }
         },
         {
-            $skip: (pageNumber - 1) * limitNumber
-        },
-        {
-            $limit: limitNumber
+            $facet: {
+                videos: [
+                    {
+                        $skip: (pageNumber - 1) * limitNumber
+                    },
+                    {
+                        $limit: limitNumber
+                    },
+                    {
+                        $project: {
+                            _id: "$video._id",
+                            title: "$video.title",
+                            description: "$video.description",
+                            videoFile: "$video.videoFile",
+                            thumbnail: "$video.thumbnail",
+                            duration: "$video.duration",
+                            views: "$video.views",
+                            createdAt: "$video.createdAt",
+                            owner: {
+                                _id: "$owner._id",
+                                username: "$owner.username",
+                                fullName: "$owner.fullName",
+                                avatar: "$owner.avatar"
+                            },
+                            likedAt: "$createdAt"
+                        }
+                    }
+                ],
+                totalCount: [
+                    {
+                        $count: "total"
+                    }
+                ]
+            }
         }
     ]);
 
-    const totalLikedVideos = await Like.aggregate([
-        {
-            $match: matchStage
-        },
-        {
-            $lookup: {
-                from: "videos",
-                localField: "video",
-                foreignField: "_id",
-                as: "video"
-            }
-        },
-        {
-            $unwind: "$video"
-        },
-        {
-            $match: {
-                "video.isPublished": true
-            }
-        },
-        {
-            $count: "total"
-        }
-    ]);
-
-    const total = totalLikedVideos[0]?.total || 0;
+    const videos = result[0]?.videos || [];
+    const totalVideos = result[0]?.totalCount[0]?.total || 0;
 
     return res.status(200).json(
         new ApiResponse(
             200,
             {
-                likedVideos,
-                totalLikedVideos: total,
+                videos,
+                totalVideos,
                 currentPage: pageNumber,
-                totalPages: Math.ceil(total / limitNumber)
+                totalPages: Math.ceil(totalVideos / limitNumber)
             },
             "Liked videos fetched successfully"
         )

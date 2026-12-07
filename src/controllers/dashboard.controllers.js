@@ -1,6 +1,4 @@
 
-import mongoose, { isValidObjectId } from "mongoose";
-
 import { Video } from "../models/video.model.js";
 import { Subscription } from "../models/subscription.model.js";
 import { Like } from "../models/like.model.js";
@@ -10,14 +8,16 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 
-// 1. Get Channel Statistics
+// 1. Get Channel Stats
 const getChannelStats = asyncHandler(async (req, res) => {
+
     const channelId = req.user._id;
 
-    const stats = await Video.aggregate([
+    // Get video statistics and total video likes
+    const videoStats = await Video.aggregate([
         {
             $match: {
-                owner: new mongoose.Types.ObjectId(channelId)
+                owner: channelId
             }
         },
         {
@@ -31,29 +31,44 @@ const getChannelStats = asyncHandler(async (req, res) => {
         {
             $group: {
                 _id: null,
-                totalVideos: { $sum: 1 },
-                totalViews: { $sum: "$views" },
-                totalLikes: { $sum: { $size: "$videoLikes" } }
+
+                totalVideos: {
+                    $sum: 1
+                },
+
+                totalViews: {
+                    $sum: "$views"
+                },
+
+                totalLikes: {
+                    $sum: {
+                        $size: "$videoLikes"
+                    }
+                }
             }
         }
     ]);
 
-    const subscriberCount = await Subscription.countDocuments({
+    // Get total subscribers
+    const totalSubscribers = await Subscription.countDocuments({
         channel: channelId
     });
 
-    const totalVideos = stats[0]?.totalVideos || 0;
-    const totalViews = stats[0]?.totalViews || 0;
-    const totalLikes = stats[0]?.totalLikes || 0;
+    // Default values when channel has no videos
+    const stats = videoStats[0] || {
+        totalVideos: 0,
+        totalViews: 0,
+        totalLikes: 0
+    };
 
     return res.status(200).json(
         new ApiResponse(
             200,
             {
-                totalVideos,
-                totalViews,
-                totalSubscribers: subscriberCount,
-                totalLikes
+                totalVideos: stats.totalVideos,
+                totalViews: stats.totalViews,
+                totalLikes: stats.totalLikes,
+                totalSubscribers
             },
             "Channel statistics fetched successfully"
         )
@@ -61,8 +76,9 @@ const getChannelStats = asyncHandler(async (req, res) => {
 });
 
 
-// 2. Get All Channel Videos
+// 2. Get Channel Videos
 const getChannelVideos = asyncHandler(async (req, res) => {
+
     const channelId = req.user._id;
 
     const {
@@ -72,6 +88,7 @@ const getChannelVideos = asyncHandler(async (req, res) => {
         sortType = "desc"
     } = req.query;
 
+    // Validate pagination
     const pageNumber = Number(page);
     const limitNumber = Number(limit);
 
@@ -85,6 +102,7 @@ const getChannelVideos = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid pagination values");
     }
 
+    // Allow only approved sorting fields
     const allowedSortFields = [
         "createdAt",
         "views",
@@ -95,12 +113,16 @@ const getChannelVideos = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid sort field");
     }
 
-    const sortOrder = sortType === "asc" ? 1 : -1;
+    const sortDirection = sortType === "asc" ? 1 : -1;
 
+    // Get videos uploaded by logged-in channel
     const videos = await Video.find({
         owner: channelId
     })
-        .sort({ [sortBy]: sortOrder })
+        .populate("owner", "username fullName avatar")
+        .sort({
+            [sortBy]: sortDirection
+        })
         .skip((pageNumber - 1) * limitNumber)
         .limit(limitNumber);
 

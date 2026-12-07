@@ -1,17 +1,33 @@
-import { Router } from 'express';
+
+import { Router } from "express";
+
 import {
     createTweet,
-    deleteTweet,
     getUserTweets,
     updateTweet,
-} from "../controllers/tweet.controller.js"
-import {verifyJWT} from "../middlewares/auth.middleware.js"
+    deleteTweet
+} from "../controllers/tweet.controllers.js";
+
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = Router();
-router.use(verifyJWT); // Apply verifyJWT middleware to all routes in this file
 
-router.route("/").post(createTweet);
-router.route("/user/:userId").get(getUserTweets);
-router.route("/:tweetId").patch(updateTweet).delete(deleteTweet);
+router.use(verifyJWT);
 
-export default router
+// Create tweet
+router.route("/")
+    .post(createTweet);
+
+// Get tweets of a user
+router.route("/user/:userId")
+    .get(getUserTweets);
+
+// Update tweet
+router.route("/:tweetId")
+    .patch(updateTweet);
+
+// Delete tweet
+router.route("/:tweetId")
+    .delete(deleteTweet);
+
+export default router;

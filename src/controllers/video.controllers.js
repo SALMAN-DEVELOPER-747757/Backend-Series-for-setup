@@ -1,9 +1,9 @@
 
-import mongoose, { isValidObjectId } from "mongoose";
-import { Video } from "../models/video.models.js";
-import { User } from "../models/user.models.js";
+import { isValidObjectId } from "mongoose";
+
+import { Video } from "../models/video.model.js";
 import { ApiError } from "../utils/ApiError.js";
-import { ApiResponse } from "../utils/Api.Response.js";
+import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { uploadOnCloudinary } from "../utils/cloudinary.js";
 
@@ -19,43 +19,60 @@ const getAllVideos = asyncHandler(async (req, res) => {
         userId
     } = req.query;
 
-    const pageNumber = Math.max(1, Number(page));
-    const limitNumber = Math.max(1, Math.min(100, Number(limit)));
+    // Validate pagination
+    const pageNumber = Number(page);
+    const limitNumber = Number(limit);
 
-    if (!Number.isInteger(pageNumber) || !Number.isInteger(limitNumber)) {
+    if (
+        !Number.isInteger(pageNumber) ||
+        !Number.isInteger(limitNumber) ||
+        pageNumber < 1 ||
+        limitNumber < 1 ||
+        limitNumber > 100
+    ) {
         throw new ApiError(400, "Invalid pagination values");
     }
 
-    const filter = { isPublished: true };
-
-    // Search videos by title or description
-    if (query?.trim()) {
-        filter.$or = [
-            { title: { $regex: query.trim(), $options: "i" } },
-            { description: { $regex: query.trim(), $options: "i" } }
-        ];
+    // Validate user ID if provided
+    if (userId && !isValidObjectId(userId)) {
+        throw new ApiError(400, "Invalid user ID");
     }
 
-    // Filter videos by user
-    if (userId) {
-        if (!isValidObjectId(userId)) {
-            throw new ApiError(400, "Invalid user ID");
-        }
-
-        filter.owner = new mongoose.Types.ObjectId(userId);
-    }
-
+    // Allow only approved sorting fields
     const allowedSortFields = ["createdAt", "views", "title"];
 
     if (!allowedSortFields.includes(sortBy)) {
         throw new ApiError(400, "Invalid sort field");
     }
 
-    const sortOrder = sortType === "asc" ? 1 : -1;
+    const sortDirection = sortType === "asc" ? 1 : -1;
+
+    // Build video filter
+    const filter = {
+        isPublished: true
+    };
+
+    // Search videos by title or description
+    if (query && query.trim()) {
+        const escapedQuery = query.trim().replace(
+            /[.*+?^${}()|[\]\\]/g,
+            "\\$&"
+        );
+
+        filter.$or = [
+            { title: { $regex: escapedQuery, $options: "i" } },
+            { description: { $regex: escapedQuery, $options: "i" } }
+        ];
+    }
+
+    // Filter videos by user
+    if (userId) {
+        filter.owner = userId;
+    }
 
     const videos = await Video.find(filter)
         .populate("owner", "username fullName avatar")
-        .sort({ [sortBy]: sortOrder })
+        .sort({ [sortBy]: sortDirection })
         .skip((pageNumber - 1) * limitNumber)
         .limit(limitNumber);
 
@@ -84,6 +101,7 @@ const publishAVideo = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Title and description are required");
     }
 
+    // Get uploaded files from Multer
     const videoLocalPath = req.files?.videoFile?.[0]?.path;
     const thumbnailLocalPath = req.files?.thumbnail?.[0]?.path;
 
@@ -95,26 +113,28 @@ const publishAVideo = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Thumbnail is required");
     }
 
-    const videoFile = await uploadOnCloudinary(videoLocalPath);
+    // Upload video to Cloudinary
+    const uploadedVideo = await uploadOnCloudinary(videoLocalPath);
 
-    if (!videoFile?.url) {
-        throw new ApiError(500, "Video upload failed");
+    if (!uploadedVideo?.url) {
+        throw new ApiError(500, "Video upload to Cloudinary failed");
     }
 
-    const thumbnail = await uploadOnCloudinary(thumbnailLocalPath);
+    // Upload thumbnail to Cloudinary
+    const uploadedThumbnail = await uploadOnCloudinary(thumbnailLocalPath);
 
-    if (!thumbnail?.url) {
-        throw new ApiError(500, "Thumbnail upload failed");
+    if (!uploadedThumbnail?.url) {
+        throw new ApiError(500, "Thumbnail upload to Cloudinary failed");
     }
 
+    // Create video in MongoDB
     const video = await Video.create({
         title: title.trim(),
         description: description.trim(),
-        videoFile: videoFile.url,
-        thumbnail: thumbnail.url,
-        duration: videoFile.duration || 0,
-        owner: req.user._id,
-        isPublished: true
+        videoFile: uploadedVideo.url,
+        thumbnail: uploadedThumbnail.url,
+        duration: uploadedVideo.duration || 0,
+        owner: req.user._id
     });
 
     const publishedVideo = await Video.findById(video._id)
@@ -138,10 +158,15 @@ const getVideoById = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid video ID");
     }
 
-    const video = await Video.findOneAndUpdate(
-        { _id: videoId, isPublished: true },
-        { $inc: { views: 1 } },
-        { new: true }
+    // Find video and increase its views by one
+    const video = await Video.findByIdAndUpdate(
+        videoId,
+        {
+            $inc: { views: 1 }
+        },
+        {
+            new: true
+        }
     ).populate("owner", "username fullName avatar");
 
     if (!video) {
@@ -149,7 +174,11 @@ const getVideoById = asyncHandler(async (req, res) => {
     }
 
     return res.status(200).json(
-        new ApiResponse(200, video, "Video fetched successfully")
+        new ApiResponse(
+            200,
+            video,
+            "Video fetched successfully"
+        )
     );
 });
 
@@ -163,8 +192,11 @@ const updateVideo = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid video ID");
     }
 
-    if (!title?.trim() && !description?.trim() && !req.file?.path) {
-        throw new ApiError(400, "At least one field is required to update");
+    if (
+        (title !== undefined && !title.trim()) ||
+        (description !== undefined && !description.trim())
+    ) {
+        throw new ApiError(400, "Title and description cannot be empty");
     }
 
     const video = await Video.findById(videoId);
@@ -173,32 +205,50 @@ const updateVideo = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Video not found");
     }
 
+    // Check video ownership
     if (video.owner.toString() !== req.user._id.toString()) {
-        throw new ApiError(403, "You are not authorized to update this video");
+        throw new ApiError(
+            403,
+            "You are not authorized to update this video"
+        );
     }
 
-    if (title?.trim()) {
+    // Update title and description
+    if (title !== undefined) {
         video.title = title.trim();
     }
 
-    if (description?.trim()) {
+    if (description !== undefined) {
         video.description = description.trim();
     }
 
-    if (req.file?.path) {
-        const thumbnail = await uploadOnCloudinary(req.file.path);
+    // Upload new thumbnail if provided
+    const thumbnailLocalPath =
+        req.file?.path ||
+        req.files?.thumbnail?.[0]?.path;
 
-        if (!thumbnail?.url) {
+    if (thumbnailLocalPath) {
+        const uploadedThumbnail =
+            await uploadOnCloudinary(thumbnailLocalPath);
+
+        if (!uploadedThumbnail?.url) {
             throw new ApiError(500, "Thumbnail upload failed");
         }
 
-        video.thumbnail = thumbnail.url;
+        video.thumbnail = uploadedThumbnail.url;
     }
 
     await video.save();
 
+    const updatedVideo = await Video.findById(videoId)
+        .populate("owner", "username fullName avatar");
+
     return res.status(200).json(
-        new ApiResponse(200, video, "Video updated successfully")
+        new ApiResponse(
+            200,
+            updatedVideo,
+            "Video updated successfully"
+        )
     );
 });
 
@@ -217,14 +267,22 @@ const deleteVideo = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Video not found");
     }
 
+    // Check video ownership
     if (video.owner.toString() !== req.user._id.toString()) {
-        throw new ApiError(403, "You are not authorized to delete this video");
+        throw new ApiError(
+            403,
+            "You are not authorized to delete this video"
+        );
     }
 
     await Video.findByIdAndDelete(videoId);
 
     return res.status(200).json(
-        new ApiResponse(200, {}, "Video deleted successfully")
+        new ApiResponse(
+            200,
+            {},
+            "Video deleted successfully"
+        )
     );
 });
 
@@ -243,8 +301,12 @@ const togglePublishStatus = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Video not found");
     }
 
+    // Check video ownership
     if (video.owner.toString() !== req.user._id.toString()) {
-        throw new ApiError(403, "You are not authorized to change this video");
+        throw new ApiError(
+            403,
+            "You are not authorized to change this video's status"
+        );
     }
 
     video.isPublished = !video.isPublished;
@@ -254,8 +316,13 @@ const togglePublishStatus = asyncHandler(async (req, res) => {
     return res.status(200).json(
         new ApiResponse(
             200,
-            video,
-            `Video ${video.isPublished ? "published" : "unpublished"} successfully`
+            {
+                videoId: video._id,
+                isPublished: video.isPublished
+            },
+            video.isPublished
+                ? "Video published successfully"
+                : "Video unpublished successfully"
         )
     );
 });

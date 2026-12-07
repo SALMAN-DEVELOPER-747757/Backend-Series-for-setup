@@ -1,30 +1,43 @@
-import { Router } from 'express';
+
+import { Router } from "express";
+
 import {
-    addVideoToPlaylist,
     createPlaylist,
-    deletePlaylist,
-    getPlaylistById,
     getUserPlaylists,
+    getPlaylistById,
+    addVideoToPlaylist,
     removeVideoFromPlaylist,
-    updatePlaylist,
-} from "../controllers/playlist.controller.js"
-import {verifyJWT} from "../middlewares/auth.middleware.js"
+    deletePlaylist,
+    updatePlaylist
+} from "../controllers/playlist.controllers.js";
+
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
-router.use(verifyJWT); // Apply verifyJWT middleware to all routes in this file
+// All playlist routes require authentication
+router.use(verifyJWT);
 
-router.route("/").post(createPlaylist)
+// Create playlist
+router.route("/")
+    .post(createPlaylist);
 
-router
-    .route("/:playlistId")
+// Get playlists of a user
+router.route("/user/:userId")
+    .get(getUserPlaylists);
+
+// Add video to playlist
+router.route("/add/:playlistId/:videoId")
+    .patch(addVideoToPlaylist);
+
+// Remove video from playlist
+router.route("/remove/:playlistId/:videoId")
+    .patch(removeVideoFromPlaylist);
+
+// Get, update and delete playlist
+router.route("/:playlistId")
     .get(getPlaylistById)
     .patch(updatePlaylist)
     .delete(deletePlaylist);
 
-router.route("/add/:videoId/:playlistId").patch(addVideoToPlaylist);
-router.route("/remove/:videoId/:playlistId").patch(removeVideoFromPlaylist);
-
-router.route("/user/:userId").get(getUserPlaylists);
-
-export default router
+export default router;

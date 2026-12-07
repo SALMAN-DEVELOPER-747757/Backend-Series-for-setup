@@ -1,5 +1,5 @@
 
-import mongoose, { isValidObjectId } from "mongoose";
+import { isValidObjectId } from "mongoose";
 
 import { User } from "../models/user.model.js";
 import { Subscription } from "../models/subscription.model.js";
@@ -9,44 +9,48 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 
-// 1. Toggle Subscription (Subscribe / Unsubscribe)
+// 1. Toggle Subscription
 const toggleSubscription = asyncHandler(async (req, res) => {
     const { channelId } = req.params;
     const subscriberId = req.user._id;
 
+    // Validate channel ID
     if (!isValidObjectId(channelId)) {
         throw new ApiError(400, "Invalid channel ID");
     }
 
+    // Prevent subscribing to own channel
     if (channelId === subscriberId.toString()) {
         throw new ApiError(400, "You cannot subscribe to your own channel");
     }
 
+    // Check if channel exists
     const channel = await User.findById(channelId);
 
     if (!channel) {
         throw new ApiError(404, "Channel not found");
     }
 
+    // Check existing subscription
     const existingSubscription = await Subscription.findOne({
         subscriber: subscriberId,
         channel: channelId
     });
 
+    // If already subscribed, unsubscribe
     if (existingSubscription) {
         await Subscription.findByIdAndDelete(existingSubscription._id);
 
         return res.status(200).json(
             new ApiResponse(
                 200,
-                {
-                    isSubscribed: false
-                },
+                { isSubscribed: false },
                 "Channel unsubscribed successfully"
             )
         );
     }
 
+    // Otherwise create subscription
     await Subscription.create({
         subscriber: subscriberId,
         channel: channelId
@@ -55,9 +59,7 @@ const toggleSubscription = asyncHandler(async (req, res) => {
     return res.status(200).json(
         new ApiResponse(
             200,
-            {
-                isSubscribed: true
-            },
+            { isSubscribed: true },
             "Channel subscribed successfully"
         )
     );
@@ -72,12 +74,14 @@ const getUserChannelSubscribers = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid channel ID");
     }
 
+    // Check channel exists
     const channel = await User.findById(channelId);
 
     if (!channel) {
         throw new ApiError(404, "Channel not found");
     }
 
+    // Get subscribers
     const subscribers = await Subscription.find({
         channel: channelId
     })
@@ -109,12 +113,14 @@ const getSubscribedChannels = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid subscriber ID");
     }
 
+    // Check user exists
     const user = await User.findById(subscriberId);
 
     if (!user) {
         throw new ApiError(404, "User not found");
     }
 
+    // Get subscribed channels
     const subscribedChannels = await Subscription.find({
         subscriber: subscriberId
     })

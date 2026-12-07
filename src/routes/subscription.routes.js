@@ -1,19 +1,29 @@
-import { Router } from 'express';
+
+import { Router } from "express";
+
 import {
-    getSubscribedChannels,
-    getUserChannelSubscribers,
     toggleSubscription,
-} from "../controllers/subscription.controller.js"
-import {verifyJWT} from "../middlewares/auth.middleware.js"
+    getUserChannelSubscribers,
+    getSubscribedChannels
+} from "../controllers/subscription.controllers.js";
+
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = Router();
-router.use(verifyJWT); // Apply verifyJWT middleware to all routes in this file
 
-router
-    .route("/c/:channelId")
-    .get(getSubscribedChannels)
+// All subscription routes require authentication
+router.use(verifyJWT);
+
+// Subscribe or unsubscribe
+router.route("/c/:channelId")
     .post(toggleSubscription);
 
-router.route("/u/:subscriberId").get(getUserChannelSubscribers);
+// Get channel subscribers
+router.route("/c/:channelId")
+    .get(getUserChannelSubscribers);
 
-export default router
+// Get channels subscribed by a user
+router.route("/u/:subscriberId")
+    .get(getSubscribedChannels);
+
+export default router;

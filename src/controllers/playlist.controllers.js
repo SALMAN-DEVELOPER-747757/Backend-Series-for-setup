@@ -1,5 +1,5 @@
 
-import mongoose, { isValidObjectId } from "mongoose";
+import { isValidObjectId } from "mongoose";
 
 import { Playlist } from "../models/playlist.model.js";
 import { Video } from "../models/video.model.js";
@@ -26,7 +26,8 @@ const createPlaylist = asyncHandler(async (req, res) => {
     });
 
     const createdPlaylist = await Playlist.findById(playlist._id)
-        .populate("owner", "username fullName avatar");
+        .populate("owner", "username fullName avatar")
+        .populate("videos");
 
     return res.status(201).json(
         new ApiResponse(
@@ -111,11 +112,12 @@ const getPlaylistById = asyncHandler(async (req, res) => {
 const addVideoToPlaylist = asyncHandler(async (req, res) => {
     const { playlistId, videoId } = req.params;
 
-    if (
-        !isValidObjectId(playlistId) ||
-        !isValidObjectId(videoId)
-    ) {
-        throw new ApiError(400, "Invalid playlist ID or video ID");
+    if (!isValidObjectId(playlistId)) {
+        throw new ApiError(400, "Invalid playlist ID");
+    }
+
+    if (!isValidObjectId(videoId)) {
+        throw new ApiError(400, "Invalid video ID");
     }
 
     const playlist = await Playlist.findById(playlistId);
@@ -124,6 +126,7 @@ const addVideoToPlaylist = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Playlist not found");
     }
 
+    // Check playlist ownership
     if (playlist.owner.toString() !== req.user._id.toString()) {
         throw new ApiError(
             403,
@@ -137,10 +140,11 @@ const addVideoToPlaylist = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Video not found");
     }
 
+    // Prevent duplicate videos
     if (playlist.videos.some(
-        (id) => id.toString() === videoId
+        id => id.toString() === videoId
     )) {
-        throw new ApiError(409, "Video already exists in playlist");
+        throw new ApiError(409, "Video already exists in this playlist");
     }
 
     playlist.videos.push(videoId);
@@ -165,11 +169,12 @@ const addVideoToPlaylist = asyncHandler(async (req, res) => {
 const removeVideoFromPlaylist = asyncHandler(async (req, res) => {
     const { playlistId, videoId } = req.params;
 
-    if (
-        !isValidObjectId(playlistId) ||
-        !isValidObjectId(videoId)
-    ) {
-        throw new ApiError(400, "Invalid playlist ID or video ID");
+    if (!isValidObjectId(playlistId)) {
+        throw new ApiError(400, "Invalid playlist ID");
+    }
+
+    if (!isValidObjectId(videoId)) {
+        throw new ApiError(400, "Invalid video ID");
     }
 
     const playlist = await Playlist.findById(playlistId);
@@ -178,6 +183,7 @@ const removeVideoFromPlaylist = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Playlist not found");
     }
 
+    // Check playlist ownership
     if (playlist.owner.toString() !== req.user._id.toString()) {
         throw new ApiError(
             403,
@@ -186,23 +192,30 @@ const removeVideoFromPlaylist = asyncHandler(async (req, res) => {
     }
 
     const videoExists = playlist.videos.some(
-        (id) => id.toString() === videoId
+        id => id.toString() === videoId
     );
 
     if (!videoExists) {
-        throw new ApiError(404, "Video not found in this playlist");
+        throw new ApiError(
+            404,
+            "Video does not exist in this playlist"
+        );
     }
 
     playlist.videos = playlist.videos.filter(
-        (id) => id.toString() !== videoId
+        id => id.toString() !== videoId
     );
 
     await playlist.save();
 
+    const updatedPlaylist = await Playlist.findById(playlistId)
+        .populate("owner", "username fullName avatar")
+        .populate("videos");
+
     return res.status(200).json(
         new ApiResponse(
             200,
-            playlist,
+            updatedPlaylist,
             "Video removed from playlist successfully"
         )
     );
@@ -223,6 +236,7 @@ const deletePlaylist = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Playlist not found");
     }
 
+    // Check playlist ownership
     if (playlist.owner.toString() !== req.user._id.toString()) {
         throw new ApiError(
             403,
@@ -251,15 +265,25 @@ const updatePlaylist = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid playlist ID");
     }
 
-    if (
-        name === undefined &&
-        description === undefined
-    ) {
-        throw new ApiError(400, "At least one field is required to update");
+    if (name === undefined && description === undefined) {
+        throw new ApiError(
+            400,
+            "At least one field (name or description) is required"
+        );
     }
 
-    if (name !== undefined && !name.trim()) {
+    if (
+        name !== undefined &&
+        (typeof name !== "string" || !name.trim())
+    ) {
         throw new ApiError(400, "Playlist name cannot be empty");
+    }
+
+    if (
+        description !== undefined &&
+        typeof description !== "string"
+    ) {
+        throw new ApiError(400, "Invalid playlist description");
     }
 
     const playlist = await Playlist.findById(playlistId);
@@ -268,6 +292,7 @@ const updatePlaylist = asyncHandler(async (req, res) => {
         throw new ApiError(404, "Playlist not found");
     }
 
+    // Check playlist ownership
     if (playlist.owner.toString() !== req.user._id.toString()) {
         throw new ApiError(
             403,

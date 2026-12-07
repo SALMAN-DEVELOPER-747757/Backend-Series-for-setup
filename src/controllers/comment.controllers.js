@@ -1,8 +1,9 @@
 
-import mongoose, { isValidObjectId } from "mongoose";
+import mongoose from "mongoose";
 
 import { Comment } from "../models/comment.model.js";
-import { Video } from "../models/video.models.js";
+import { Video } from "../models/video.model.js";
+
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -13,10 +14,12 @@ const getVideoComments = asyncHandler(async (req, res) => {
     const { videoId } = req.params;
     const { page = 1, limit = 10 } = req.query;
 
-    if (!isValidObjectId(videoId)) {
+    // Validate video ID
+    if (!mongoose.isValidObjectId(videoId)) {
         throw new ApiError(400, "Invalid video ID");
     }
 
+    // Validate pagination
     const pageNumber = Number(page);
     const limitNumber = Number(limit);
 
@@ -30,13 +33,17 @@ const getVideoComments = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Invalid pagination values");
     }
 
+    // Check if video exists
     const video = await Video.findById(videoId);
 
     if (!video) {
         throw new ApiError(404, "Video not found");
     }
 
-    const comments = await Comment.find({ video: videoId })
+    // Get comments
+    const comments = await Comment.find({
+        video: videoId
+    })
         .populate("owner", "username fullName avatar")
         .sort({ createdAt: -1 })
         .skip((pageNumber - 1) * limitNumber)
@@ -61,25 +68,29 @@ const getVideoComments = asyncHandler(async (req, res) => {
 });
 
 
-// 2. Add A Comment
+// 2. Add Comment To A Video
 const addComment = asyncHandler(async (req, res) => {
     const { videoId } = req.params;
     const { content } = req.body;
 
-    if (!isValidObjectId(videoId)) {
+    // Validate video ID
+    if (!mongoose.isValidObjectId(videoId)) {
         throw new ApiError(400, "Invalid video ID");
     }
 
+    // Validate comment content
     if (!content?.trim()) {
         throw new ApiError(400, "Comment content is required");
     }
 
+    // Check if video exists
     const video = await Video.findById(videoId);
 
     if (!video) {
         throw new ApiError(404, "Video not found");
     }
 
+    // Create comment
     const comment = await Comment.create({
         content: content.trim(),
         video: videoId,
@@ -99,25 +110,29 @@ const addComment = asyncHandler(async (req, res) => {
 });
 
 
-// 3. Update A Comment
+// 3. Update Comment
 const updateComment = asyncHandler(async (req, res) => {
     const { commentId } = req.params;
     const { content } = req.body;
 
-    if (!isValidObjectId(commentId)) {
+    // Validate comment ID
+    if (!mongoose.isValidObjectId(commentId)) {
         throw new ApiError(400, "Invalid comment ID");
     }
 
+    // Validate content
     if (!content?.trim()) {
         throw new ApiError(400, "Comment content is required");
     }
 
+    // Find comment
     const comment = await Comment.findById(commentId);
 
     if (!comment) {
         throw new ApiError(404, "Comment not found");
     }
 
+    // Check ownership
     if (comment.owner.toString() !== req.user._id.toString()) {
         throw new ApiError(
             403,
@@ -129,7 +144,7 @@ const updateComment = asyncHandler(async (req, res) => {
 
     await comment.save();
 
-    const updatedComment = await Comment.findById(comment._id)
+    const updatedComment = await Comment.findById(commentId)
         .populate("owner", "username fullName avatar");
 
     return res.status(200).json(
@@ -142,20 +157,23 @@ const updateComment = asyncHandler(async (req, res) => {
 });
 
 
-// 4. Delete A Comment
+// 4. Delete Comment
 const deleteComment = asyncHandler(async (req, res) => {
     const { commentId } = req.params;
 
-    if (!isValidObjectId(commentId)) {
+    // Validate comment ID
+    if (!mongoose.isValidObjectId(commentId)) {
         throw new ApiError(400, "Invalid comment ID");
     }
 
+    // Find comment
     const comment = await Comment.findById(commentId);
 
     if (!comment) {
         throw new ApiError(404, "Comment not found");
     }
 
+    // Check ownership
     if (comment.owner.toString() !== req.user._id.toString()) {
         throw new ApiError(
             403,

@@ -1,42 +1,52 @@
-import { Router } from 'express';
+
+import { Router } from "express";
+
 import {
-    deleteVideo,
     getAllVideos,
-    getVideoById,
     publishAVideo,
-    togglePublishStatus,
+    getVideoById,
     updateVideo,
-} from "../controllers/video.controller.js"
-import {verifyJWT} from "../middlewares/auth.middleware.js"
-import {upload} from "../middlewares/multer.middleware.js"
+    deleteVideo,
+    togglePublishStatus
+} from "../controllers/video.controllers.js";
+
+import { verifyJWT } from "../middlewares/auth.middleware.js";
+import { upload } from "../middlewares/multer.middleware.js";
 
 const router = Router();
-router.use(verifyJWT); // Apply verifyJWT middleware to all routes in this file
 
-router
-    .route("/")
-    .get(getAllVideos)
+// Get all published videos
+router.route("/").get(getAllVideos);
+
+// Publish a video
+router.route("/")
     .post(
+        verifyJWT,
         upload.fields([
-            {
-                name: "videoFile",
-                maxCount: 1,
-            },
-            {
-                name: "thumbnail",
-                maxCount: 1,
-            },
-            
+            { name: "videoFile", maxCount: 1 },
+            { name: "thumbnail", maxCount: 1 }
         ]),
         publishAVideo
     );
 
-router
-    .route("/:videoId")
-    .get(getVideoById)
-    .delete(deleteVideo)
-    .patch(upload.single("thumbnail"), updateVideo);
+// Toggle video publish status
+router.route("/toggle/publish/:videoId")
+    .patch(verifyJWT, togglePublishStatus);
 
-router.route("/toggle/publish/:videoId").patch(togglePublishStatus);
+// Get a video by ID
+router.route("/:videoId")
+    .get(getVideoById);
 
-export default router
+// Update video
+router.route("/:videoId")
+    .patch(
+        verifyJWT,
+        upload.single("thumbnail"),
+        updateVideo
+    );
+
+// Delete video
+router.route("/:videoId")
+    .delete(verifyJWT, deleteVideo);
+
+export default router;

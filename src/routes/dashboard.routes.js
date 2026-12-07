@@ -1,15 +1,22 @@
-import { Router } from 'express';
+
+import { Router } from "express";
+
 import {
     getChannelStats,
-    getChannelVideos,
-} from "../controllers/dashboard.controller.js"
-import {verifyJWT} from "../middlewares/auth.middleware.js"
+    getChannelVideos
+} from "../controllers/dashboard.controllers.js";
+
+import { verifyJWT } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
-router.use(verifyJWT); // Apply verifyJWT middleware to all routes in this file
+// Both dashboard routes require authentication
+router.use(verifyJWT);
 
+// Get channel statistics
 router.route("/stats").get(getChannelStats);
+
+// Get channel videos
 router.route("/videos").get(getChannelVideos);
 
-export default router
+export default router;
