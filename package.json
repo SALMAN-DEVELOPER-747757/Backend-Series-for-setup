@@ -17,7 +17,7 @@
     "url": "git+https://github.com/SALMAN-DEVELOPER-747757/Professional-Backend-.git"
   },
   "license": "ISC",
-  "author": "Berlin Sk",
+  "author": "Berlin SK",
   "main": "index.js",
   "scripts": {
     "dev": "nodemon -r dotenv/config --experimental-json-modules src/index.js"
