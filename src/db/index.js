@@ -10,7 +10,6 @@ import { DB_NAME } from "../constants.js";
     } catch (error) {
         console.log("MOngoDB connection error:",error);
         process.exit(1)
-        
     }
  }
 
