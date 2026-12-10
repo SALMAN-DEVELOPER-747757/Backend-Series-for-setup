@@ -13,11 +13,29 @@ const app = express()
 //     credentials: true
 // // }));
 
+// app.use(cors({
+//     origin: [
+//         "http://localhost:5173",
+//         "https://backend-series-for-setup.vercel.app"
+//     ],
+//     credentials: true
+// }));
+const allowedOrigins = [
+    "http://localhost:5173",
+    "https://backend-series-for-setup.vercel.app"
+];
+
 app.use(cors({
-    origin: [
-        "http://localhost:5173",
-        "https://backend-series-for-setup.vercel.app"
-    ],
+    origin: function (origin, callback) {
+        const isVercelPreview = origin &&
+            /^https:\/\/backend-series-for-setup-[a-z0-9-]+-salmankhanberlin1122-7018\.vercel\.app$/.test(origin);
+
+        if (!origin || allowedOrigins.includes(origin) || isVercelPreview) {
+            callback(null, true);
+        } else {
+            callback(new Error("Not allowed by CORS"));
+        }
+    },
     credentials: true
 }));
 
