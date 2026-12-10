@@ -5,7 +5,7 @@ const api = axios.create({
 });
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("streamly_access_token");
-  if (token) config.headers.Authorization = Bearer ${token};
+  if (token) config.headers.Authorization = `Bearer ${token}`;
   return config;
 });
 export const payload = (response) => response?.data?.data ?? response?.data ?? response;
