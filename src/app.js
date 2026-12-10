@@ -8,8 +8,16 @@ const app = express()
 //     origin: process.env.CORS_ORIGIN,
 //     credentials: true
 // }))
+// app.use(cors({
+//     origin: "http://localhost:5173",
+//     credentials: true
+// // }));
+
 app.use(cors({
-    origin: "http://localhost:5173",
+    origin: [
+        "http://localhost:5173",
+        "https://backend-series-for-setup.vercel.app"
+    ],
     credentials: true
 }));
 
